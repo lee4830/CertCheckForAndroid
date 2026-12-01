@@ -40,3 +40,4 @@ Final validation results are recorded after the signed release has been built an
 - Signed with the original 3072-bit RSA release key; certificate SHA-256 unchanged: 34c63ff3cdab0d673350d4a72245b95a05e44b3404a5f85e6fd0a9983c834e9d.
 - Installed v1.0.0, saved a favorite/history entry, then `adb install -r` v1.0.1 succeeded; both records remained visible.
 - Release UI verified for X controls, explicit lookup label, and favorite removal confirmation. Android 12 emulator only; no physical device test.
+- Published v1.0.1 and downloaded the public APK: byte-for-byte identical to the tested build. SHA-256: 98c76e3d3b4bc7f4d7c69d3462376077c6d1f7574e3122cdce1e420dd96fe5cc.
