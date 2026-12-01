@@ -1,0 +1,28 @@
+# Verification ledger
+
+Plan: docs/superpowers/plans/2026-12-01-certcheck.md
+
+- User selected native Android and explicitly delegated implementation details and execution.
+- Fresh empty repository cloned into this task's work directory, isolated from other projects.
+- Initial tests failed on absent Endpoint/expiry/TLS/UI/store implementation.
+- Core parsing/expiry/wildcard tests then passed.
+- Test harness changed to AndroidX because SDK 36.1 excludes the old android.test API.
+- TLS fixture generated with UTC timezone for reproducible exact expiry assertion.
+- Instrumentation storage/tab/rotation tests passed (3 tests before review regression added).
+- Independent code review found stale visible expiry status; regression and fix tracked below.
+- Release signing key is private and external to Git; expired.p12 is a public test-only fixture.
+
+Final validation results are recorded after the signed release has been built and installed.
+
+## Final checks — 2026-12-01 KST
+
+- `testDebugUnitTest`: 6 tests passed, including expired local TLS certificate retrieval and zero application bytes.
+- `connectedDebugAndroidTest`: 4 tests passed on Pixel 7 / Android 12 API 31 emulator.
+- Expiry-boundary regression reproduced before fix and passed after fix. Refresh occurs on resume and at validity/day boundaries. Excludes infinite sentinel delays to prevent Handler timestamp overflow.
+- `lintDebug`, `lintRelease`: zero errors. Warnings concern pinned non-latest tooling/dependencies, the intentionally scoped inspection trust manager, and icon resource qualifiers.
+- `assembleRelease`: passed; 3072-bit RSA signature verified with apksigner (APK v2).
+- Signed release installed and launched in emulator. Live google.com:443 lookup returned certificate expiry, matching SAN and trusted chain. Favorite and history entry observed in UI.
+- UI screenshots inspected; no clipping at default emulator font scale.
+- Independent review: one P2 stale-status finding fixed; no other important findings.
+- Physical devices and other Android versions were not tested in this session.
+- Live expired.badssl.com:443 lookup showed the 2015 expiry and a failed trust chain, while still displaying certificate metadata.
