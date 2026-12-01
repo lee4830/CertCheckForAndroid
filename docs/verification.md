@@ -55,3 +55,4 @@ Final validation results are recorded after the signed release has been built an
 - Existing signing certificate verified unchanged. Installed v1.0.1, looked up google.com and saved it; updated in place to signed v1.1.0. Favorite, certificate expiry and history remained available.
 - Signed release: edited nickname to Google, enabled global/per-favorite alerts, performed live TLS requery and opened/copied full details. UI screenshots visually inspected.
 - No physical device testing. Periodic delivery follows Android scheduling and may be deferred; not an exact-time alarm. Force-stop requires reopening app.
+- Published v1.1.0 and downloaded its public APK; byte-for-byte identical to the signed build. SHA-256: 67d143a7390f54fb5905329d0c4c60bb8bf8add117115f161c22fb8c88dc5f01.

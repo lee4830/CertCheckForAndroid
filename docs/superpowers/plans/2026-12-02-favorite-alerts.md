@@ -31,4 +31,4 @@ migration, concurrent-safe updates, nickname/alert persistence, complete detail/
 - [x] Implement worker/channel/permissions/settings and favorite icons/nicknames/detail-copy UI.
 - [x] Test API31 plus API34 permission grant/deny, real notifications, dedupe and worker scheduling.
 - [x] Independent review, full test/lint/build, upgrade signed APK preserving data.
-- [ ] Push and publish v1.1.0, verify downloaded checksum.
+- [x] Push and publish v1.1.0, verify downloaded checksum.
