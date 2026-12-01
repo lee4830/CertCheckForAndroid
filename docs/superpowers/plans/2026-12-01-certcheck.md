@@ -44,5 +44,5 @@ Files: README.md, scripts/build-release.sh, release notes.
 - [x] Generate private local signing key; build release and verify signature.
 - [x] Review whole implementation; fix material findings and rerun checks.
 - [x] Install release APK in emulator, verify launch and lookup/favorite/history.
-- [ ] Push main, tag v1.0.0, publish GitHub Release with APK and SHA256.
-- [ ] Verify remote commit, release assets and downloaded APK checksum.
+- [x] Push main, tag v1.0.0, publish GitHub Release with APK and SHA256.
+- [x] Verify remote commit, release assets and downloaded APK checksum.

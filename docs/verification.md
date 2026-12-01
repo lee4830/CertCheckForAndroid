@@ -26,3 +26,7 @@ Final validation results are recorded after the signed release has been built an
 - Independent review: one P2 stale-status finding fixed; no other important findings.
 - Physical devices and other Android versions were not tested in this session.
 - Live expired.badssl.com:443 lookup showed the 2015 expiry and a failed trust chain, while still displaying certificate metadata.
+- Live nonexistent .invalid domain showed a readable DNS failure; failed lookup remained available as a history result.
+- Source pushed to main and v1.0.0 published with installable APK and SHA256SUMS.txt.
+- Downloaded the public Release APK and compared it byte-for-byte with the tested local APK: identical.
+- APK SHA-256: a84c8a3a65856e4554e2403d83f5464df8651a6a21e784b658e75a77165f7ee7.
