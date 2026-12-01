@@ -6,8 +6,8 @@ android {
         applicationId = "com.lee4830.certcheck"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
@@ -33,6 +33,8 @@ android {
     }
 }
 dependencies {
+    implementation("androidx.work:work-runtime:2.10.1")
+    androidTestImplementation("androidx.work:work-testing:2.10.1")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test:core:1.6.1")

@@ -3,6 +3,14 @@ package com.lee4830.certcheck
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings
+import android.Manifest
+import android.text.InputFilter
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -35,6 +43,9 @@ class MainActivity : Activity() {
     private lateinit var root: LinearLayout
     private lateinit var body: LinearLayout
     private var resumed = false
+    private val favoriteListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (resumed && key == "favorites" && controller.selectedTab == 1) render()
+    }
     private val clockHandler = Handler(Looper.getMainLooper())
     private val clockRefresh = Runnable { if (resumed) render() }
     private var domain: EditText? = null
@@ -42,7 +53,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        store = LocalStore(getSharedPreferences("certcheck", MODE_PRIVATE))
+        store = LocalStore.open(this)
         @Suppress("DEPRECATION")
         val retained = lastNonConfigurationInstance as? CheckController
         controller = retained ?: CheckController(store).apply {
@@ -50,16 +61,32 @@ class MainActivity : Activity() {
             portInput = savedInstanceState?.getString("port") ?: "443"
             selectedTab = savedInstanceState?.getInt("tab") ?: 0
         }
+        if (intent.getBooleanExtra("openFavorites", false)) {
+            controller.selectedTab = 1
+            intent.removeExtra("openFavorites")
+        }
         controller.onChange = { render() }
         render()
     }
     override fun onResume() {
         super.onResume()
         resumed = true
+        getSharedPreferences("certcheck", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(favoriteListener)
+        AlertScheduler.sync(this, store)
         render()
+    }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra("openFavorites", false)) {
+            controller.selectedTab = 1
+            intent.removeExtra("openFavorites")
+            render()
+        }
     }
     override fun onPause() {
         resumed = false
+        getSharedPreferences("certcheck", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(favoriteListener)
         clockHandler.removeCallbacks(clockRefresh)
         super.onPause()
     }
@@ -67,8 +94,12 @@ class MainActivity : Activity() {
         clockHandler.removeCallbacks(clockRefresh)
         if (!resumed) return
         val now = System.currentTimeMillis()
-        val results = if (controller.selectedTab == 0) listOfNotNull(controller.result?.inspection)
-            else store.history().mapNotNull { it.inspection }
+        val results = when (controller.selectedTab) {
+            0 -> listOfNotNull(controller.result?.inspection)
+            1 -> store.favoriteItems().mapNotNull { it.inspection }
+            2 -> store.history().mapNotNull { it.inspection }
+            else -> emptyList()
+        }
         val next = results.flatMap { r ->
             listOf(r.notBefore - now, r.notAfter - now,
                 if (r.notAfter > now) ((r.notAfter - now) % 86400000) + 1 else Long.MAX_VALUE)
@@ -109,7 +140,7 @@ class MainActivity : Activity() {
         body = column().apply { setPadding(dp(24), dp(24), dp(24), dp(24)) }
         scroll.addView(body)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        when (controller.selectedTab) { 1 -> favorites(); 2 -> history(); else -> checkScreen() }
+        when (controller.selectedTab) { 1 -> favorites(); 2 -> history(); 3 -> settings(); else -> checkScreen() }
         navigation()
         root.requestApplyInsets()
         scheduleClockRefresh()
@@ -214,9 +245,7 @@ class MainActivity : Activity() {
             detail(panel, "유효 시작일", date(r.notBefore))
             detail(panel, "연결", r.protocol)
             panel.addView(button("인증서 상세 정보", false) {
-                AlertDialog.Builder(this).setTitle("인증서 상세 정보")
-                    .setMessage("SHA-256\n${r.fingerprint}\n\n신뢰 검증\n${r.trustIssue ?: "체인 신뢰 검증 통과"}\n\n이 결과는 ${date(entry.checkedAt)} 조회 시점의 인증서입니다. 최신 상태는 다시 조회하세요.")
-                    .setPositiveButton("닫기", null).show()
+                showCertificateDetails(entry)
             })
         }
         space(panel, 12)
@@ -236,25 +265,156 @@ class MainActivity : Activity() {
             .setNegativeButton("취소", null)
             .setPositiveButton("삭제") { _, _ ->
                 store.removeFavorite(endpoint)
+                AlertScheduler.cancel(this, endpoint)
                 render()
             }.show()
     }
+    private fun showCertificateDetails(entry: HistoryEntry) {
+        val report = inspectionReport(entry)
+        val content = text(report, 13, ink).apply {
+            setTextIsSelectable(true)
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+        }
+        val scroll = ScrollView(this).apply { addView(content) }
+        val holder = column().apply {
+            addView(scroll, LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.55).toInt()))
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("인증서 상세 정보").setView(holder)
+            .setNeutralButton("전체 복사", null).setPositiveButton("닫기", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                    .setPrimaryClip(ClipData.newPlainText("${entry.endpoint.label} 인증서", report))
+                Toast.makeText(this, "인증서 전체 내용을 복사했습니다.", Toast.LENGTH_SHORT).show()
+            }
+        }
+        dialog.show()
+    }
     private fun favorites() {
-        val items = store.favorites()
+        val items = store.favoriteItems()
         header("즐겨찾기", "자주 확인하는 서버 ${items.size}개")
         if (items.isEmpty()) emptyState("☆", "저장한 서버가 없어요", "인증서를 조회한 뒤 즐겨찾기에 저장하세요.")
-        val latest = store.history().associateByLastEndpoint()
-        items.forEach { endpoint ->
+        items.forEach { favorite ->
+            val endpoint = favorite.endpoint
             val panel = card()
-            panel.addView(text(endpoint.label, 18, ink, true))
-            space(panel, 8)
-            val last = latest[endpoint]
-            panel.addView(text(last?.let { summary(it) } ?: "저장된 조회 결과 없음", 14, muted))
-            last?.let { panel.addView(text("마지막 조회 ${date(it.checkedAt)}", 11, muted)) }
+            val top = row().apply { gravity = Gravity.TOP }
+            val name = column()
+            name.addView(text(favorite.title, 18, ink, true))
+            space(name, 4)
+            name.addView(text(endpoint.label, 12, muted))
+            top.addView(name, LinearLayout.LayoutParams(0, -2, 1f))
+            top.addView(iconButton(if (favorite.alertsEnabled) R.drawable.ic_bell else R.drawable.ic_bell_off,
+                if (favorite.alertsEnabled) "만료 알림 끄기" else "만료 알림 켜기", favorite.alertsEnabled) { toggleFavoriteAlert(favorite) })
+            top.addView(iconButton(R.drawable.ic_star, "즐겨찾기 제거", true) { confirmRemoveFavorite(endpoint) })
+            panel.addView(top)
+            space(panel, 12)
+            val result = favorite.inspection
+            panel.addView(text(if (result != null) summary(HistoryEntry("favorite", endpoint, favorite.checkedAt, result, null))
+                else "저장된 인증서 없음 · 조회가 필요합니다", 14, muted))
+            if (favorite.checkedAt > 0) panel.addView(text("마지막 확인 ${date(favorite.checkedAt)}", 11, muted))
+            val active = favorite.alertsEnabled && store.notificationsEnabled() && AlertNotifications.allowed(this)
+            panel.addView(text(if (active) "알림 켜짐 · 30일 / 15일 / 3일 전" else if (favorite.alertsEnabled) "알림 대기 · 설정에서 알림을 허용하세요" else "만료 알림 꺼짐", 12, if (active) teal else muted))
             space(panel, 12)
             panel.addView(button("지금 확인", true) { controller.check(endpoint) }.apply { isEnabled = !controller.busy })
-            panel.addView(button("즐겨찾기 제거", false) { confirmRemoveFavorite(endpoint) })
+            panel.addView(button("별명 편집", false) { editNickname(favorite) })
             body.addView(panel); space(body, 14)
+        }
+    }
+    private fun iconButton(resource: Int, label: String, selected: Boolean, action: () -> Unit) = ImageButton(this).apply {
+        setImageResource(resource)
+        contentDescription = label
+        tooltipText = label
+        isSelected = selected
+        setPadding(dp(11), dp(11), dp(11), dp(11))
+        background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22087F70), shape(Color.TRANSPARENT), null)
+        layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+        setOnClickListener { action() }
+    }
+    private fun editNickname(favorite: Favorite) {
+        val field = EditText(this).apply {
+            hint = "예: 운영 서버"
+            contentDescription = "도메인 별명"
+            setSingleLine(true)
+            filters = arrayOf(InputFilter.LengthFilter(80))
+            setText(favorite.nickname)
+            setSelection(text.length)
+        }
+        val panel = column().apply { setPadding(dp(24), dp(8), dp(24), 0); addView(field) }
+        AlertDialog.Builder(this).setTitle("도메인 별명").setMessage("${favorite.endpoint.label}\n빈 값으로 저장하면 별명을 지웁니다.")
+            .setView(panel).setNegativeButton("취소", null).setPositiveButton("저장") { _, _ ->
+                store.setNickname(favorite.endpoint, field.text.toString())
+                hideKeyboard()
+                render()
+            }.show()
+    }
+    private fun toggleFavoriteAlert(favorite: Favorite) {
+        if (favorite.alertsEnabled) {
+            store.setFavoriteAlerts(favorite.endpoint, false)
+            AlertScheduler.cancel(this, favorite.endpoint)
+            render()
+        } else if (!store.notificationsEnabled() || !AlertNotifications.allowed(this)) {
+            AlertDialog.Builder(this).setTitle("알림 설정이 필요합니다")
+                .setMessage("설정에서 만료 알림을 허용한 뒤 이 서버의 종 아이콘을 켜 주세요.")
+                .setNegativeButton("닫기", null).setPositiveButton("설정으로 이동") { _, _ -> showTab(3) }.show()
+        } else {
+            store.setFavoriteAlerts(favorite.endpoint, true)
+            AlertScheduler.sync(this, store)
+            render()
+        }
+    }
+    private fun settings() {
+        header("설정", "필요한 서버의 만료 알림을 받아보세요.")
+        val panel = card()
+        panel.addView(Switch(this).apply {
+            text = "만료 알림 허용"
+            contentDescription = "만료 알림 허용"
+            textSize = 17f
+            setTextColor(ink)
+            minHeight = dp(56)
+            isChecked = store.notificationsEnabled()
+            setOnCheckedChangeListener { _, enabled ->
+                if (!enabled) {
+                    store.setNotificationsEnabled(false)
+                    AlertScheduler.sync(this@MainActivity, store)
+                    render()
+                } else enableNotifications()
+            }
+        })
+        space(panel, 12)
+        val allowed = AlertNotifications.allowed(this)
+        panel.addView(text(if (allowed && store.notificationsEnabled()) "알림을 받을 수 있습니다." else if (!allowed) "시스템 알림 권한이 꺼져 있습니다." else "만료 알림을 켜 주세요.", 14, muted))
+        space(panel, 12)
+        panel.addView(text("즐겨찾기에서 종 아이콘을 켠 서버만 알림을 받습니다. 기기 날짜 기준으로 만료 30일·15일·3일 전 구간마다 한 번씩 알려드립니다.", 14, muted))
+        space(panel, 12)
+        panel.addView(text("약 6시간 간격으로 인증서를 다시 확인합니다. 절전·네트워크 상태에 따라 늦어질 수 있습니다. 재조회에 실패하면 저장된 인증서 기준임을 알림에 표시합니다. 앱을 강제 종료하면 다시 열기 전까지 알림이 중단될 수 있습니다.", 12, muted))
+        space(panel, 12)
+        panel.addView(button("시스템 알림 설정", false) {
+            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+        })
+        body.addView(panel)
+    }
+    private fun enableNotifications() {
+        AlertNotifications.createChannel(this)
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 201)
+            render()
+        } else if (!AlertNotifications.allowed(this)) {
+            Toast.makeText(this, "시스템 알림 설정에서 알림을 허용해 주세요.", Toast.LENGTH_LONG).show()
+            render()
+        } else {
+            store.setNotificationsEnabled(true)
+            AlertScheduler.sync(this, store)
+            render()
+        }
+    }
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 201) {
+            val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+            store.setNotificationsEnabled(granted)
+            AlertScheduler.sync(this, store)
+            if (!granted) Toast.makeText(this, "알림 권한이 허용되지 않았습니다. 시스템 알림 설정에서 변경할 수 있습니다.", Toast.LENGTH_LONG).show()
+            render()
         }
     }
     private fun history() {
@@ -309,9 +469,9 @@ class MainActivity : Activity() {
     }
     private fun navigation() {
         val nav = row().apply { setPadding(dp(12), dp(8), dp(12), dp(8)); setBackgroundColor(Color.WHITE) }
-        listOf("⌕  조회", "☆  즐겨찾기", "↺  기록").forEachIndexed { i, label ->
+        listOf("⌕  조회", "☆  즐겨찾기", "↺  기록", "⚙  설정").forEachIndexed { i, label ->
             nav.addView(TextView(this).apply {
-                text = label; textSize = 14f; gravity = Gravity.CENTER; setTextColor(if (i == controller.selectedTab) teal else muted)
+                text = label; textSize = 12f; gravity = Gravity.CENTER; setTextColor(if (i == controller.selectedTab) teal else muted)
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 background = shape(if (i == controller.selectedTab) pale else Color.WHITE, 16)
                 contentDescription = label.drop(3)

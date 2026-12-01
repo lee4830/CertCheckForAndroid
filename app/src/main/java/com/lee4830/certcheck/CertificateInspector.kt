@@ -15,7 +15,8 @@ import javax.net.ssl.X509TrustManager
 data class Inspection(
     val notBefore: Long, val notAfter: Long, val subject: String, val issuer: String,
     val fingerprint: String, val protocol: String, val chainTrusted: Boolean,
-    val hostnameMatches: Boolean, val trustIssue: String?
+    val hostnameMatches: Boolean, val trustIssue: String?,
+    val certificateDetails: String = "", val cipherSuite: String = ""
 )
 
 /** TLS metadata inspection only. Never sends HTTP, credentials, or application data. */
@@ -58,7 +59,8 @@ class CertificateInspector {
                 return Inspection(cert.notBefore.time, cert.notAfter.time,
                     cert.subjectX500Principal.name, cert.issuerX500Principal.name,
                     MessageDigest.getInstance("SHA-256").digest(cert.encoded).joinToString(":") { "%02X".format(it) },
-                    tls.session.protocol, checked && trustIssue == null, hostnameMatches(endpoint.host, cert), trustIssue)
+                    tls.session.protocol, checked && trustIssue == null, hostnameMatches(endpoint.host, cert), trustIssue,
+                    describeCertificates(tls.session.peerCertificates.filterIsInstance<X509Certificate>()), tls.session.cipherSuite)
             }
         }
     }

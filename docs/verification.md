@@ -41,3 +41,17 @@ Final validation results are recorded after the signed release has been built an
 - Installed v1.0.0, saved a favorite/history entry, then `adb install -r` v1.0.1 succeeded; both records remained visible.
 - Release UI verified for X controls, explicit lookup label, and favorite removal confirmation. Android 12 emulator only; no physical device test.
 - Published v1.0.1 and downloaded the public APK: byte-for-byte identical to the tested build. SHA-256: 98c76e3d3b4bc7f4d7c69d3462376077c6d1f7574e3122cdce1e420dd96fe5cc.
+
+## v1.1.0 — 2026-12-02 KST
+
+- Full unit/TLS suite: 9 passed. Complete device suite: 16 passed on Android 12 API31 and 16 passed on Android 14 API34.
+- Calendar-day boundaries (31/30/16/15/4/3/1/0/-1) and timezone behavior tested. Alert stage dedupe, failed delivery retry, renewal reset, legacy metadata/cache migration and full certificate storage tested.
+- Real notification posted by a worker using a cached certificate after connection failure; verified dedupe, opt-out cancellation and single periodic request. Android notification posting/cancellation is asynchronous; tests wait for observable OS state.
+- Android 14 manual flow: opt-in displayed POST_NOTIFICATIONS prompt; denial left preference off; subsequent grant enabled preference. Screenshots recorded.
+- Favorite nickname persistence, top-right star/bell, all removal confirmations, full report clipboard copy, and previous input/cancel/rotation behaviors verified.
+- Review caught stale notifications after renewal and stale favorite expiry after history deletion. Both reproduced, corrected, and regression-tested. Renewal cancellation is serialized with delivery; visible favorites refresh from their own snapshots.
+- Legacy favorites migrate their most recent successful certificate before history deletion, preserving existing expiry data. Separate regression added and passed.
+- `lintDebug`, `lintRelease`, `assembleRelease`: passed, zero errors; known dependency-version/custom-trust-manager warnings remain.
+- Existing signing certificate verified unchanged. Installed v1.0.1, looked up google.com and saved it; updated in place to signed v1.1.0. Favorite, certificate expiry and history remained available.
+- Signed release: edited nickname to Google, enabled global/per-favorite alerts, performed live TLS requery and opened/copied full details. UI screenshots visually inspected.
+- No physical device testing. Periodic delivery follows Android scheduling and may be deferred; not an exact-time alarm. Force-stop requires reopening app.

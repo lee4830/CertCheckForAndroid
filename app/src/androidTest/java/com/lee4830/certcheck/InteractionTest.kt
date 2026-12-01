@@ -8,6 +8,7 @@ import android.widget.EditText
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.matcher.RootMatchers.isDialog
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import org.junit.Assert.*
@@ -27,7 +28,7 @@ class InteractionTest {
         if (view is ViewGroup) for (i in 0 until view.childCount) find(view.getChildAt(i), predicate)?.let { return it }
         return null
     }
-    private fun button(screen: MainActivity, label: String) = requireNotNull(find(screen.window.decorView) { it is Button && it.text.toString() == label })
+    private fun button(screen: MainActivity, label: String) = requireNotNull(find(screen.window.decorView) { (it is Button && it.text.toString() == label) || it.contentDescription == label })
     private fun clear(screen: MainActivity, label: String) = requireNotNull(find(screen.window.decorView) { it.contentDescription == label })
 
     @Test fun keyboardDoesNotQueryAndClearButtonsPersistEmptyValues() {
@@ -110,11 +111,11 @@ class InteractionTest {
                     }
                 }
                 openRemoval()
-                onView(withText("취소")).perform(click())
+                onView(withText("취소")).inRoot(isDialog()).perform(click())
                 assertTrue(store.isFavorite(endpoint))
                 openRemoval()
-                onView(withText("삭제")).perform(click())
-                assertFalse(store.isFavorite(endpoint))
+                onView(withText("삭제")).inRoot(isDialog()).perform(click())
+                scenario.onActivity { assertFalse("Removal route: $label", store.isFavorite(endpoint)) }
                 assertEquals(1, store.history().size)
             }
         }
