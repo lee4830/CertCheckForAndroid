@@ -16,6 +16,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.view.inputmethod.InputMethodManager
+import android.view.inputmethod.EditorInfo
 import android.widget.*
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -130,14 +131,21 @@ class MainActivity : Activity() {
         form.addView(text("서버 주소", 13, ink, true))
         space(form, 8)
         domain = input("example.com", controller.hostInput, DOMAIN_ID, false) { controller.hostInput = it }
-        form.addView(domain, LinearLayout.LayoutParams(-1, dp(56)))
+        form.addView(inputRow(domain!!, "주소 지우기"))
         space(form, 16)
         form.addView(text("포트 번호", 13, ink, true))
         space(form, 8)
         port = input("443", controller.portInput, PORT_ID, true) { controller.portInput = it }
-        form.addView(port, LinearLayout.LayoutParams(-1, dp(56)))
+        form.addView(inputRow(port!!, "포트 번호 지우기"))
         space(form, 16)
-        form.addView(button(if (controller.busy) "인증서 확인 중…" else "인증서 확인", true) { submit() }.apply { isEnabled = !controller.busy })
+        form.addView(button(if (controller.busy) "인증서 확인 중…" else "조회하기", true) { submit() }.apply { isEnabled = !controller.busy })
+        if (controller.busy) {
+            space(form, 8)
+            form.addView(button("조회 취소", false) {
+                controller.cancel()
+                Toast.makeText(this, "조회를 취소했습니다.", Toast.LENGTH_SHORT).show()
+            })
+        }
         space(form, 12)
         form.addView(text("직접 TLS 연결 · 기본 포트 443 · STARTTLS 미지원", 11, muted))
         body.addView(form)
@@ -213,11 +221,23 @@ class MainActivity : Activity() {
         }
         space(panel, 12)
         panel.addView(button(if (store.isFavorite(entry.endpoint)) "★ 즐겨찾기에서 제거" else "☆ 즐겨찾기에 저장", false) {
-            if (store.isFavorite(entry.endpoint)) store.removeFavorite(entry.endpoint) else store.addFavorite(entry.endpoint)
-            render()
+            toggleFavorite(entry.endpoint)
         })
         panel.addView(button("다시 조회", false) { controller.check(entry.endpoint) })
         body.addView(panel)
+    }
+    private fun toggleFavorite(endpoint: Endpoint) {
+        if (store.isFavorite(endpoint)) confirmRemoveFavorite(endpoint)
+        else { store.addFavorite(endpoint); render() }
+    }
+    private fun confirmRemoveFavorite(endpoint: Endpoint) {
+        AlertDialog.Builder(this).setTitle("즐겨찾기에서 삭제할까요?")
+            .setMessage("${endpoint.label}\n조회 기록은 유지됩니다.")
+            .setNegativeButton("취소", null)
+            .setPositiveButton("삭제") { _, _ ->
+                store.removeFavorite(endpoint)
+                render()
+            }.show()
     }
     private fun favorites() {
         val items = store.favorites()
@@ -233,7 +253,7 @@ class MainActivity : Activity() {
             last?.let { panel.addView(text("마지막 조회 ${date(it.checkedAt)}", 11, muted)) }
             space(panel, 12)
             panel.addView(button("지금 확인", true) { controller.check(endpoint) }.apply { isEnabled = !controller.busy })
-            panel.addView(button("즐겨찾기 제거", false) { store.removeFavorite(endpoint); render() })
+            panel.addView(button("즐겨찾기 제거", false) { confirmRemoveFavorite(endpoint) })
             body.addView(panel); space(body, 14)
         }
     }
@@ -259,8 +279,7 @@ class MainActivity : Activity() {
             panel.addView(button("결과 보기", false) { controller.show(entry) }.apply { isEnabled = !controller.busy })
             val actions = row()
             actions.addView(button(if (store.isFavorite(entry.endpoint)) "★ 저장됨" else "☆ 저장", false) {
-                if (store.isFavorite(entry.endpoint)) store.removeFavorite(entry.endpoint) else store.addFavorite(entry.endpoint)
-                render()
+                toggleFavorite(entry.endpoint)
             }, LinearLayout.LayoutParams(0, -2, 1f))
             actions.addView(button("삭제", false) { store.deleteHistory(entry.id); render() }, LinearLayout.LayoutParams(0, -2, 1f))
             panel.addView(actions)
@@ -306,6 +325,21 @@ class MainActivity : Activity() {
         parent.addView(text(label, 11, muted, true)); space(parent, 3)
         parent.addView(text(value, 14, ink).apply { setTextIsSelectable(true) }); space(parent, 10)
     }
+    private fun inputRow(field: EditText, clearLabel: String) = row().apply {
+        background = shape(bg, 12)
+        layoutParams = LinearLayout.LayoutParams(-1, dp(56))
+        field.background = null
+        addView(field, LinearLayout.LayoutParams(0, -1, 1f))
+        addView(button("×", false) {
+            field.text.clear()
+            field.error = null
+            field.requestFocus()
+        }.apply {
+            contentDescription = clearLabel
+            textSize = 24f
+            isEnabled = !controller.busy
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+    }
     private fun input(hintText: String, value: String, viewId: Int, number: Boolean, changed: (String) -> Unit) = EditText(this).apply {
         id = viewId; hint = hintText; setText(value); textSize = 16f; setTextColor(ink); setHintTextColor(muted)
         inputType = if (number) InputType.TYPE_CLASS_NUMBER else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
@@ -317,7 +351,12 @@ class MainActivity : Activity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { changed(s.toString()) }
             override fun afterTextChanged(s: Editable?) {}
         })
-        setOnEditorActionListener { _, _, _ -> if (!controller.busy) submit(); true }
+        imeOptions = if (number) EditorInfo.IME_ACTION_DONE else EditorInfo.IME_ACTION_NEXT
+        setOnEditorActionListener { _, actionId, _ ->
+            if (!number && actionId == EditorInfo.IME_ACTION_NEXT) port?.requestFocus()
+            else hideKeyboard()
+            true
+        }
     }
     private fun button(label: String, primary: Boolean, action: () -> Unit) = Button(this).apply {
         text = label; textSize = 14f; isAllCaps = false; minHeight = dp(48)

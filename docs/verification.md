@@ -30,3 +30,13 @@ Final validation results are recorded after the signed release has been built an
 - Source pushed to main and v1.0.0 published with installable APK and SHA256SUMS.txt.
 - Downloaded the public Release APK and compared it byte-for-byte with the tested local APK: identical.
 - APK SHA-256: a84c8a3a65856e4554e2403d83f5464df8651a6a21e784b658e75a77165f7ee7.
+
+## v1.0.1 — 2026-12-02 KST
+
+- Regressions first reproduced on v1.0.0: IME submitted automatically, cancellation button absent, favorite removed before confirmation.
+- Unit/TLS suite: 6 passed. Device suite: 7 passed (13 total), including new IME/clear, cancel-across-rotation with late completion, and all three removal confirmation paths.
+- `lintDebug`, `lintRelease`, `assembleRelease`: passed (zero lint errors; existing warnings remain).
+- Independent diff review found no important regressions; cancellation generation invalidates stale callbacks before socket close.
+- Signed with the original 3072-bit RSA release key; certificate SHA-256 unchanged: 34c63ff3cdab0d673350d4a72245b95a05e44b3404a5f85e6fd0a9983c834e9d.
+- Installed v1.0.0, saved a favorite/history entry, then `adb install -r` v1.0.1 succeeded; both records remained visible.
+- Release UI verified for X controls, explicit lookup label, and favorite removal confirmation. Android 12 emulator only; no physical device test.

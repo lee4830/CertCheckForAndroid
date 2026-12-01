@@ -78,6 +78,21 @@ class CheckController(private val store: LocalStore) {
         selectedTab = 0
         onChange?.invoke()
     }
+    fun cancel() {
+        if (!busy) return
+        // Invalidate queued callbacks before closing the socket: a late failure or
+        // success belongs to the cancelled request, never to a subsequent lookup.
+        generation++
+        timeout?.let(main::removeCallbacks)
+        inspector?.cancel()
+        future?.cancel(true)
+        timeout = null
+        inspector = null
+        future = null
+        busy = false
+        result = null
+        onChange?.invoke()
+    }
     fun dispose() {
         onChange = null
         generation++
