@@ -68,3 +68,4 @@ Final validation results are recorded after the signed release has been built an
 - Original release signing certificate verified unchanged. In-place Android 12 API31 upgrade from v1.1.0 to v1.1.1 (code 4) succeeded; Google favorite, nickname, cached certificate and enabled alerts remained visible.
 - Physical devices were not tested.
 - APK SHA-256: 8b557900f1a4c58f6e06cc4c76141abfc0dc8559708c46322b1471381913f092.
+- Published v1.1.1; downloaded the public release APK and confirmed it is byte-for-byte identical to the tested signed build.

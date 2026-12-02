@@ -9,4 +9,4 @@ first surviving visible endpoint's offset before drawing. Coalesce updates arriv
 metadata. Editing never changes order; removing and adding again makes an item newest.
 - [x] Verify nickname dialog, repeated background metadata updates, deletion/insertion and order
 persistence; run full unit/device suites and lint.
-- [ ] Sign v1.1.1 (versionCode 4), verify upgrade, push and publish APK/checksum.
+- [x] Sign v1.1.1 (versionCode 4), verify upgrade, push and publish APK/checksum.
