@@ -36,6 +36,9 @@ class LocalStore(private val prefs: SharedPreferences, private val onCertificate
                     }
                 })
             }
+            if (!prefs.getBoolean("favoriteOrderNewestFirst", false)) {
+                saveFavorites(favoriteItems().reversed(), markNewestFirst = true)
+            }
         }
     }
     private fun array(key: String) = try { JSONArray(prefs.getString(key, "[]")) } catch (_: Exception) { JSONArray() }
@@ -55,7 +58,7 @@ class LocalStore(private val prefs: SharedPreferences, private val onCertificate
     fun addFavorite(endpoint: Endpoint) = synchronized(lock) {
         if (!isFavorite(endpoint)) {
             val latest = history().firstOrNull { it.endpoint == endpoint && it.inspection != null }
-            saveFavorites(favoriteItems() + Favorite(endpoint, inspection = latest?.inspection, checkedAt = latest?.checkedAt ?: 0))
+            saveFavorites(listOf(Favorite(endpoint, inspection = latest?.inspection, checkedAt = latest?.checkedAt ?: 0)) + favoriteItems())
         }
     }
     fun removeFavorite(endpoint: Endpoint) = synchronized(lock) { saveFavorites(favoriteItems().filterNot { it.endpoint == endpoint }) }
@@ -82,12 +85,14 @@ class LocalStore(private val prefs: SharedPreferences, private val onCertificate
         changeFavorite(endpoint) { it.copy(sentStages = it.sentStages + stage) }
         true
     }
-    private fun saveFavorites(items: List<Favorite>) {
-        prefs.edit().putString("favorites", JSONArray().apply { items.forEach { f ->
+    private fun saveFavorites(items: List<Favorite>, markNewestFirst: Boolean = false) {
+        val editor = prefs.edit().putString("favorites", JSONArray().apply { items.forEach { f ->
             put(f.endpoint.json().put("nickname", f.nickname).put("alertsEnabled", f.alertsEnabled)
                 .put("checkedAt", f.checkedAt).put("inspection", f.inspection?.json())
                 .put("sentStages", JSONArray(f.sentStages.sorted())))
-        } }.toString()).apply()
+        } }.toString())
+        if (markNewestFirst) editor.putBoolean("favoriteOrderNewestFirst", true)
+        editor.apply()
     }
     fun history(): List<HistoryEntry> = synchronized(lock) { array("history").let { a ->
         (0 until a.length()).mapNotNull { index -> runCatching {

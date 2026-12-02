@@ -56,3 +56,15 @@ Final validation results are recorded after the signed release has been built an
 - Signed release: edited nickname to Google, enabled global/per-favorite alerts, performed live TLS requery and opened/copied full details. UI screenshots visually inspected.
 - No physical device testing. Periodic delivery follows Android scheduling and may be deferred; not an exact-time alarm. Force-stop requires reopening app.
 - Published v1.1.0 and downloaded its public APK; byte-for-byte identical to the signed build. SHA-256: 67d143a7390f54fb5905329d0c4c60bb8bf8add117115f161c22fb8c88dc5f01.
+
+## v1.1.1 — 2026-12-02 KST
+
+- Reproduced both regressions before the fix: editing replaced the ScrollView; legacy order was oldest first.
+- Favorites retain the same scroll container and restore the first surviving visible card offset before drawing, including coalesced edits, variable-height cards above the viewport, insertions and removals.
+- Newly added favorites prepend; edits retain order. Existing ascending order reverses once, with migration flag and array stored atomically. Metadata survives migration and reload.
+- Unit/TLS suite: 9 passed. Full Android 14 API34 device suite: 18 passed after final changes.
+- Debug/release lint and signed release build passed; release lint has zero errors and 12 existing warnings.
+- Independent review found no additional material regressions; atomic migration refinement applied.
+- Original release signing certificate verified unchanged. In-place Android 12 API31 upgrade from v1.1.0 to v1.1.1 (code 4) succeeded; Google favorite, nickname, cached certificate and enabled alerts remained visible.
+- Physical devices were not tested.
+- APK SHA-256: 8b557900f1a4c58f6e06cc4c76141abfc0dc8559708c46322b1471381913f092.

@@ -23,6 +23,7 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
+import android.view.ViewTreeObserver
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.EditorInfo
 import android.widget.*
@@ -42,6 +43,24 @@ class MainActivity : Activity() {
     private lateinit var controller: CheckController
     private lateinit var root: LinearLayout
     private lateinit var body: LinearLayout
+    private var contentScroll: ScrollView? = null
+    private var renderedTab = -1
+    private val favoriteCards = linkedMapOf<Endpoint, View>()
+    private data class FavoritePosition(val scrollY: Int, val anchors: List<Pair<Endpoint, Int>>)
+    private var pendingFavoritePosition: FavoritePosition? = null
+    private val restoreFavoritePosition = object : ViewTreeObserver.OnPreDrawListener {
+        override fun onPreDraw(): Boolean {
+            val scroll = contentScroll ?: return true
+            scroll.viewTreeObserver.removeOnPreDrawListener(this)
+            pendingFavoritePosition?.let { position ->
+                val anchor = position.anchors.firstOrNull { favoriteCards.containsKey(it.first) }
+                val y = if (anchor == null) position.scrollY else favoriteCards.getValue(anchor.first).top - anchor.second
+                scroll.scrollTo(0, y.coerceAtLeast(0))
+            }
+            pendingFavoritePosition = null
+            return true
+        }
+    }
     private var resumed = false
     private val favoriteListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (resumed && key == "favorites" && controller.selectedTab == 1) render()
@@ -116,6 +135,7 @@ class MainActivity : Activity() {
         super.onSaveInstanceState(outState)
     }
     override fun onDestroy() {
+        clearPendingFavoritePosition()
         controller.onChange = null
         if (!isChangingConfigurations) controller.dispose()
         super.onDestroy()
@@ -125,7 +145,37 @@ class MainActivity : Activity() {
         controller.selectedTab = tab
         render()
     }
+    private fun clearPendingFavoritePosition() {
+        contentScroll?.viewTreeObserver?.takeIf { it.isAlive }?.removeOnPreDrawListener(restoreFavoritePosition)
+        pendingFavoritePosition = null
+    }
+    private fun refreshFavorites() {
+        val scroll = contentScroll ?: return
+        // Keep the same window and ScrollView. Preserve the visible server, even when
+        // a nickname changes a card's height or a row is inserted/removed above it.
+        val position = pendingFavoritePosition ?: run {
+            val entries = favoriteCards.entries.toList()
+            val anchors = if (scroll.scrollY == 0) emptyList() else
+                (entries.filter { it.value.bottom > scroll.scrollY } +
+                    entries.filter { it.value.bottom <= scroll.scrollY }.reversed())
+                    .map { it.key to (it.value.top - scroll.scrollY) }
+            FavoritePosition(scroll.scrollY, anchors)
+        }
+        body.removeAllViews()
+        favoriteCards.clear()
+        favorites()
+        pendingFavoritePosition = position
+        scroll.viewTreeObserver.removeOnPreDrawListener(restoreFavoritePosition)
+        scroll.viewTreeObserver.addOnPreDrawListener(restoreFavoritePosition)
+        scheduleClockRefresh()
+    }
     private fun render() {
+        if (renderedTab == 1 && controller.selectedTab == 1 && contentScroll != null) {
+            refreshFavorites()
+            return
+        }
+        clearPendingFavoritePosition()
+        favoriteCards.clear()
         domain = null; port = null
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
         root.setOnApplyWindowInsetsListener { view, insets ->
@@ -137,6 +187,8 @@ class MainActivity : Activity() {
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
+        contentScroll = scroll
+        renderedTab = controller.selectedTab
         body = column().apply { setPadding(dp(24), dp(24), dp(24), dp(24)) }
         scroll.addView(body)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -297,6 +349,7 @@ class MainActivity : Activity() {
         items.forEach { favorite ->
             val endpoint = favorite.endpoint
             val panel = card()
+            favoriteCards[endpoint] = panel
             val top = row().apply { gravity = Gravity.TOP }
             val name = column()
             name.addView(text(favorite.title, 18, ink, true))
