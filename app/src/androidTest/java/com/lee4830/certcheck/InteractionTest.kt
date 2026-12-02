@@ -94,11 +94,50 @@ class InteractionTest {
         }
     }
 
+    @Test fun historyDeletionAlwaysRequiresConfirmation() {
+        val endpoint = Endpoint("example.com", 443)
+        store.addFavorite(endpoint)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            listOf("삭제", "기록 전체 삭제").forEach { label ->
+                store.addHistory(HistoryEntry("delete-me", endpoint, 1, null, "실패"))
+                fun open() { scenario.onActivity { screen ->
+                    screen.showTab(2)
+                    button(screen, label).performClick()
+                    assertEquals(1, store.history().size)
+                } }
+                open()
+                onView(withText("취소")).inRoot(isDialog()).perform(click())
+                assertEquals(1, store.history().size)
+                open()
+                onView(withText("삭제")).inRoot(isDialog()).perform(click())
+                assertTrue(store.history().isEmpty())
+                assertTrue(store.isFavorite(endpoint))
+            }
+        }
+    }
+
+    @Test fun lookupButtonStaysOutsideScrollingContent() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { screen ->
+                val action = button(screen, "조회하기")
+                var parent = action.parent
+                while (parent is View) {
+                    assertFalse("Lookup action must stay fixed", parent is android.widget.ScrollView)
+                    parent = parent.parent
+                }
+                val scroll = find(screen.window.decorView) { it is android.widget.ScrollView } as android.widget.ScrollView
+                scroll.fullScroll(View.FOCUS_DOWN)
+                assertTrue(action.isShown)
+                assertTrue(action.isEnabled)
+            }
+        }
+    }
+
     @Test fun everyFavoriteRemovalPathRequiresConfirmation() {
         val endpoint = Endpoint("example.com", 443)
         store.addHistory(HistoryEntry("saved", endpoint, System.currentTimeMillis(), null, "연결 실패"))
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            listOf("즐겨찾기 제거", "★ 저장됨", "★ 즐겨찾기에서 제거").forEach { label ->
+            listOf("즐겨찾기 제거", "★ 즐겨찾기 해제", "★ 즐겨찾기에서 제거").forEach { label ->
                 store.addFavorite(endpoint)
                 fun openRemoval() {
                     scenario.onActivity { screen ->

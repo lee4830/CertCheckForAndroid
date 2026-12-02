@@ -186,6 +186,17 @@ class MainActivity : Activity() {
         setContentView(root)
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        if (controller.selectedTab == 0) {
+            val toolbar = row().apply { setPadding(dp(24), dp(8), dp(24), dp(8)) }
+            toolbar.addView(text("CERTCHECK", 13, teal, true), LinearLayout.LayoutParams(0, -2, 1f))
+            toolbar.addView(button(if (controller.busy) "조회 취소" else "조회하기", true) {
+                if (controller.busy) {
+                    controller.cancel()
+                    Toast.makeText(this, "조회를 취소했습니다.", Toast.LENGTH_SHORT).show()
+                } else submit()
+            }, LinearLayout.LayoutParams(-2, -2))
+            root.addView(toolbar)
+        }
         val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
         contentScroll = scroll
         renderedTab = controller.selectedTab
@@ -221,14 +232,6 @@ class MainActivity : Activity() {
         port = input("443", controller.portInput, PORT_ID, true) { controller.portInput = it }
         form.addView(inputRow(port!!, "포트 번호 지우기"))
         space(form, 16)
-        form.addView(button(if (controller.busy) "인증서 확인 중…" else "조회하기", true) { submit() }.apply { isEnabled = !controller.busy })
-        if (controller.busy) {
-            space(form, 8)
-            form.addView(button("조회 취소", false) {
-                controller.cancel()
-                Toast.makeText(this, "조회를 취소했습니다.", Toast.LENGTH_SHORT).show()
-            })
-        }
         space(form, 12)
         form.addView(text("직접 TLS 연결 · 기본 포트 443 · STARTTLS 미지원", 11, muted))
         body.addView(form)
@@ -491,10 +494,15 @@ class MainActivity : Activity() {
             space(panel, 10)
             panel.addView(button("결과 보기", false) { controller.show(entry) }.apply { isEnabled = !controller.busy })
             val actions = row()
-            actions.addView(button(if (store.isFavorite(entry.endpoint)) "★ 저장됨" else "☆ 저장", false) {
+            actions.addView(button(if (store.isFavorite(entry.endpoint)) "★ 즐겨찾기 해제" else "☆ 즐겨찾기 추가", false) {
                 toggleFavorite(entry.endpoint)
             }, LinearLayout.LayoutParams(0, -2, 1f))
-            actions.addView(button("삭제", false) { store.deleteHistory(entry.id); render() }, LinearLayout.LayoutParams(0, -2, 1f))
+            actions.addView(button("삭제", false) {
+                AlertDialog.Builder(this).setTitle("이 조회 기록을 삭제할까요?")
+                    .setMessage("${entry.endpoint.label}\n즐겨찾기는 유지됩니다. 삭제한 기록은 복구할 수 없습니다.")
+                    .setNegativeButton("취소", null)
+                    .setPositiveButton("삭제") { _, _ -> store.deleteHistory(entry.id); render() }.show()
+            }, LinearLayout.LayoutParams(0, -2, 1f))
             panel.addView(actions)
             body.addView(panel); space(body, 12)
         }

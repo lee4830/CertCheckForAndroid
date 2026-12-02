@@ -69,3 +69,13 @@ Final validation results are recorded after the signed release has been built an
 - Physical devices were not tested.
 - APK SHA-256: 8b557900f1a4c58f6e06cc4c76141abfc0dc8559708c46322b1471381913f092.
 - Published v1.1.1; downloaded the public release APK and confirmed it is byte-for-byte identical to the tested signed build.
+
+## v1.1.2 — 2026-12-02 KST
+
+- Individual and bulk history deletion tested for confirmation, cancellation and preservation of favorites.
+- Explicit favorite add/remove labels replace ambiguous saved labels. Existing favorite removal confirmation remains covered.
+- Lookup action is outside scrolling content at upper right; existing cancel/rotation tests pass with toolbar action.
+- Full unit suite: 9 passed. Android 14 API34 device suite: 20 passed. Debug/release lint and signed build passed.
+- Independent review found no material regressions.
+- Android 12 API31 in-place upgrade from v1.1.1 succeeded with original signing key. Fixed toolbar layout visually inspected. No physical device test.
+- APK SHA-256: 49289e262c6e809d0581a2220b2d58e548e87be613759d24080273d1e5ac76b0.
